@@ -1,8 +1,14 @@
 
 import { useParams, useNavigate } from "react-router-dom";
-import data from "../data/verse.json";
-import VersePlayer from "../components/VersePlayer";
 import { go } from "../utils/nav";
+import { useEffect, useState } from "react";
+import { useReader } from "../context/ReaderContext";
+import { getVerse } from "../api/gitaApi";
+import { SCRIPT_LABELS } from "../constants/ReaderOptions";
+import AudioButton from "../components/AudioButton";
+import { createTrackFromVerse } from "../utils/createTrack";
+import { useAudio } from "../context/AudioContext";
+
 export default function VersePage() {
   const { chapterId, verseId } = useParams();
   const navigate = useNavigate();
@@ -10,35 +16,66 @@ export default function VersePage() {
   const chapterNum = parseInt(chapterId);
   const verseNum = parseInt(verseId);
 
-  // Find current verse
-  const verse = data.find(
-    (v) => v.chapter_number === chapterNum && v.verse_number === verseNum
-  );
 
-  // Total verses in chapter
-  const totalVerses = data.filter((v) => v.chapter_number === chapterNum).length;
+  const [verse, setVerse] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const { preferences } = useReader();
+  const {
+    currentTrack,
+    playbackMode,
+  } = useAudio();
 
-  if (!verse) return <p className="text-center mt-10">Verse not found</p>;
+  useEffect(() => {
+    async function loadVerse() {
+      try {
+        const data = await getVerse(
+          `${chapterId}.${verseId}`,
+          preferences.selectedScript
+        );
+
+        setVerse(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadVerse();
+  }, [chapterId, verseId, preferences.selectedScript]);
+
+    
+
+  if (loading) {
+    return <div className="p-6">Loading verse...</div>;
+  }
+
+  if (error) {
+    return <div className="p-6 text-red-600">Error: {error}</div>;
+  }
 
   // Navigation
   const goPrevious = () => {
-    if (verseNum > 1) {
-      navigate(go(`/chapter/${chapterNum}/verse/${verseNum - 1}`));
-    } else if (chapterNum > 1) {
-      const prevChapter = chapterNum - 1;
-      const lastVersePrevChapter = data.filter(
-        (v) => v.chapter_number === prevChapter
-      ).length;
-      navigate(go(`/chapter/${prevChapter}/verse/${lastVersePrevChapter}`));
-    }
+    if (!verse.navigation.previous) return;
+
+    const [chapter, verseNumber] =
+      verse.navigation.previous.split(".");
+
+    navigate(
+      go(`/chapter/${chapter}/verse/${verseNumber}`)
+    );
   };
 
   const goNext = () => {
-    if (verseNum < totalVerses) {
-      navigate(go(`/chapter/${chapterNum}/verse/${verseNum + 1}`));
-    } else if (chapterNum < 18) {
-      navigate(go(`/chapter/${chapterNum + 1}/verse/1`));
-    }
+    if (!verse.navigation.next) return;
+
+    const [chapter, verseNumber] =
+      verse.navigation.next.split(".");
+
+    navigate(
+      go(`/chapter/${chapter}/verse/${verseNumber}`)
+    );
   };
 
   // Format chapter & verse numbers for audio file names
@@ -46,38 +83,58 @@ export default function VersePage() {
   const verseStr = String(verseNum).padStart(2, "0");
 
   //  Split Devanagari and Transliteration by newline
-  const devParts = verse.text.split("\n").filter(Boolean);
-  const transParts = verse.transliteration.split("\n").filter(Boolean);
+  const devParts = verse.verseText.split("\n").filter(Boolean);
+  const transParts = verse.romanText.split("\n").filter(Boolean);
 
   // Make sure both arrays have same length
   const maxLines = Math.max(devParts.length, transParts.length);
   const devLines = Array.from({ length: maxLines }, (_, i) => devParts[i] || "");
   const transLines = Array.from({ length: maxLines }, (_, i) => transParts[i] || "");
 
+
+  console.dir(verse);
+  console.log(JSON.stringify(verse.verseText));
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50 to-white p-4 flex flex-col items-center">
       <div className="max-w-2xl w-full bg-white shadow-xs rounded-2xl p-6 space-y-6">
 
         {/* Heading */}
         <h3 className="text-2xl sm:text-3xl font-bold text-center text-orange-700">
-          BG {verse.chapter_number}.{verse.verse_number}
+          Verse {chapterId}.{verse.verseNumber}
         </h3>
 
         {/* Chapter Names */}
         <div className="text-center">
           <h2 className="text-lg sm:text-xl bg-orange-100 inline-block px-4 py-2 rounded-lg font-bold text-gray-900">
-            {verse.sanskrit_name}
+            {name}
           </h2>
         </div>
 
+
         {/* Sanskrit Verse */}
-        <div
-          className="text-orange-600 text-center text-lg sm:text-xl leading-loose font-serif space-y-1"
-          style={{ fontFamily: "Noto Serif Devanagari" }}
-        >
-          {devLines.map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
+        <div className="bg-orange-50 border border-orange-200 rounded-2xl p-6 shadow-sm">
+          <h3 className="text-center text-gray-600 text-1xl font-semibold mb-4"
+            style={{ fontFamily: "Noto Serif" }}
+          >
+            {SCRIPT_LABELS[preferences.selectedScript]}
+          </h3>
+          <div
+            className="text-center text-lg sm:text-3xl leading-loose font-serif space-y-1"
+            style={{ fontFamily: "Noto Serif Devanagari" }}
+          >
+            {devLines.map((line, i) => (
+              <p
+                key={i}
+                className={
+                  line.includes("मूल श्लोकः")
+                    ? "text-stone-500 font-medium text-base"
+                    : "text-orange-600"
+                }
+              >
+                {line}
+              </p>
+            ))}
+          </div>
         </div>
 
         {/* Transliteration */}
@@ -85,27 +142,28 @@ export default function VersePage() {
           {transLines.map((line, i) => (
             <p key={i}>
               {line}{" "}
-              {i === transLines.length - 1 && (
+              {/* {i === transLines.length - 1 && (
                 <span className="font-normal">
-                  ॥{verse.chapter_number}.{verse.verse_number}॥
+                  ॥{chapterId}.{verse.verseNumber}॥
                 </span>
-              )}
+              )} */}
             </p>
           ))}
         </div>
 
+
         {/* Word meanings */}
         <p className="text-sm sm:text-base text-gray-800 text-center max-w-3xl leading-relaxed">
-          {verse.word_meanings.split(";").map((part, i) => {
-            const [roman, meaning] = part.split("—");
-            return (
-              <span key={i}>
-                <span className="text-orange-500 font-semibold">{roman?.trim()}</span>
-                {meaning ? `—${meaning.trim()}` : ""}
-                {i < verse.word_meanings.split(";").length - 1 ? "; " : ""}
+          {verse.wordMeanings?.map((item, i) => (
+            <span key={i}>
+              <span className="text-orange-500 font-semibold">
+                {item.word}
               </span>
-            );
-          })}
+              {" — "}
+              {item.meaning}
+              {i < verse.wordMeanings.length - 1 ? "; " : ""}
+            </span>
+          ))}
         </p>
 
         {/* English translation */}
@@ -116,14 +174,17 @@ export default function VersePage() {
         )}
 
         {/* Audio */}
-        <VersePlayer verseFile={`verse_${chapterStr}_${verseStr}_paused.wav`} />
+        {/* <VersePlayer verseFile={verse.audio.mool_shloka} /> */}
+        <AudioButton
+          track={createTrackFromVerse(verse)}
+        />
       </div>
 {/* Desktop Arrows */}
 <div className="hidden md:flex justify-between mt-6">
   {/* Previous */}
   <button
     onClick={goPrevious}
-    disabled={chapterNum === 1 && verseNum === 1}
+    disabled={!verse.navigation.previous}
     className="flex items-center gap-2 px-4 py-2 rounded-full bg-orange-100 text-orange-700 hover:bg-orange-200 disabled:opacity-40 transition"
   >
     {/* Left Arrow SVG */}
@@ -145,7 +206,7 @@ export default function VersePage() {
   {/* Next */}
   <button
     onClick={goNext}
-    disabled={chapterNum === 18 && verseNum === totalVerses}
+    disabled={!verse.navigation.next}
     className="flex items-center gap-2 px-4 py-2 rounded-full bg-orange-100 text-orange-700 hover:bg-orange-200 disabled:opacity-40 transition"
   >
     Next
@@ -169,7 +230,7 @@ export default function VersePage() {
       <div className="fixed bottom-4 flex justify-center space-x-6 md:hidden">
         <button
           onClick={goPrevious}
-          disabled={chapterNum === 1 && verseNum === 1}
+          disabled={!verse.navigation.previous}
           className="rounded-full p-3 bg-orange-100 text-orange-700 hover:bg-orange-200 disabled:opacity-40 transition"
           >
      {/* Left Arrow SVG */}
@@ -188,7 +249,7 @@ export default function VersePage() {
     </button>
         <button
           onClick={goNext}
-          disabled={chapterNum === 18 && verseNum === totalVerses}
+          disabled={!verse.navigation.next}
           className="rounded-full p-3 bg-orange-100 text-orange-700 hover:bg-orange-200 disabled:opacity-40 transition"
        >
     {/* Right Arrow SVG */}

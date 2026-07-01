@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useReader } from "../context/ReaderContext";
 import { PAUSE_TIMINGS } from "../data/pauses.js";
 
 const EPS = 0.25; // small buffer for segment end
@@ -10,6 +11,7 @@ export default function VersePlayer({ verseFile, onVerseEnd, autoPlay,playMode }
   const [segIndex, setSegIndex] = useState(0);
   const [repeatLeft, setRepeatLeft] = useState(0);
   const [isEnded, setIsEnded] = useState(false);
+  const { preferences, updatePreference } = useReader();
 
  useEffect(() => {
   const audio = audioRef.current;
@@ -28,7 +30,14 @@ export default function VersePlayer({ verseFile, onVerseEnd, autoPlay,playMode }
 }, []);
 
   useEffect(() => {
+
+    console.log("VERSE FILE", verseFile);
+
+
+
     const pauses = PAUSE_TIMINGS[verseFile] || [];
+
+        console.log("PAUSES", pauses);
     const segs = pauses.map((p) => ({ start: p.start, end: p.end }));
     setSegments(segs);
     setSegIndex(0);
@@ -101,12 +110,21 @@ export default function VersePlayer({ verseFile, onVerseEnd, autoPlay,playMode }
     }
   };
 
+
+  
+
   return (
     <div className="">
       <audio
         ref={audioRef}
         src={`${process.env.PUBLIC_URL}/audio/${verseFile}`}
         controls
+        onLoadedMetadata={() => {
+          console.log("DURATION", audioRef.current.duration);
+        }}
+        onError={(e) => {
+          console.log("AUDIO ERROR", e);
+        }}
         onTimeUpdate={handleTimeUpdate}
         onEnded={handleEnded}
         className="w-medium rounded-lg"
