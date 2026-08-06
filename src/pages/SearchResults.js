@@ -1,150 +1,106 @@
-import { useParams, Link } from "react-router-dom";
-import verseData from "../data/verse.json";
-import Fuse from "fuse.js";
-import { doubleMetaphone } from "double-metaphone";
-
-//  Normalize text (lowercase + remove diacritics)
-function normalize(str) {
-  return str
-    ?.toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
-
-//  Highlight matches in UI (direct substring highlight only)
-function highlightMatches(text, query) {
-  if (!text || !query) return text;
-  const lowerQuery = normalize(query);
-
-// Make a Fuse instance for this text
-  const words = text.split(/\s+/);
-  const fuse = new Fuse(words, { includeScore: true, threshold: 0.4 });
-
- 
-  return text.split(/(\s+)/).map((word, i) => {
-    const cleanWord = normalize(word.replace(/[^\w]/g, ""));
-    let isDirect = cleanWord.includes(lowerQuery);
-
-    let isPhonetic = false;
-    if (!isDirect && lowerQuery) {
-      const [q1, q2] = doubleMetaphone(lowerQuery);
-      const [w1, w2] = doubleMetaphone(cleanWord);
-      isPhonetic = (q1 && (q1 === w1 || q1 === w2)) || (q2 && (q2 === w1 || q2 === w2));
-    }
-
-    let isFuzzy = false;
-    if (!isDirect && !isPhonetic) {
-      const results = fuse.search(query, { limit: 1 });
-      isFuzzy = results.some(r => normalize(r.item) === cleanWord);
-    }
-    if (isDirect || isPhonetic || isFuzzy) {
-    
-      return (
-        <span key={i}>
-          <mark className="bg-yellow-100">{word}</mark>
-        </span>
-      );
-    }
-    return <span key={i}>{word}</span>;
-  });
-}
+import React, { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { getSearchResults } from "../api/gitaApi";
+import SearchResultsList from "../components/search/SearchResultsList";
+import SearchPagination from "../components/search/SearchPagination";
 
 function SearchResults() {
   const { query } = useParams();
   const decodedQuery = decodeURIComponent(query);
-  const normalizedQuery = normalize(decodedQuery);
 
-  //  Step 1: Direct substring match
-  const directMatches = verseData.filter((v) =>
-    normalize(v.word_meanings || "").includes(normalizedQuery)
+  const [results, setResults] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / pageSize)
   );
 
-  //  Step 2: Phonetic matches
-  const [q1, q2] = doubleMetaphone(normalizedQuery);
-  const phoneticMatches = verseData.filter((v) => {
-    const [t1, t2] = doubleMetaphone(normalize(v.word_meanings || ""));
-    return q1 === t1 || q1 === t2 || q2 === t1 || q2 === t2;
-  });
+  const hasPreviousPage = page > 1;
+  const hasNextPage = page < totalPages;
 
-  //  Step 3: Fuzzy matches
-  const fuse = new Fuse(
-    verseData.map((v) => ({
-      ...v,
-      _normalized: normalize(v.word_meanings || ""), // add normalized field
-    })),
-    {
-      keys: ["_normalized"],
-      threshold: 0.4, // typo tolerance
+  useEffect(() => {
+    setPage(1);
+  }, [decodedQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadResults() {
+      setLoading(true);
+      setError("");
+      setResults([]);
+
+      try {
+        const data = await getSearchResults(
+          decodedQuery,
+          page,
+          pageSize
+        );
+
+        if (!cancelled) {
+          setResults(data.results);
+          setTotal(data.total);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to fetch search results."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-  );
-  const fuzzyMatches = fuse.search(normalizedQuery).map((r) => r.item);
 
-  //  Combine all results & remove duplicates
-  const seen = new Set();
-  const results = [...directMatches, ...phoneticMatches, ...fuzzyMatches].filter(
-    (v) => {
-      const key = `${v.chapter_number}-${v.verse_number}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }
-  );
+    loadResults();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedQuery, page, pageSize]);
 
   return (
-    <div className="p-4">
-      <h2 className="text-xl font-bold mb-4">
-        Search results for "{decodedQuery}"
-      </h2>
+    <div className="max-w-5xl mx-auto px-4 py-6">
+      {!loading && (
+        <p className="text-gray-600 mb-6">
+          {total} result{total === 1 ? "" : "s"} for "{decodedQuery}"
+        </p>
+      )}
 
-      {results.length === 0 ? (
-        <p>No results found.</p>
-      ) : (
-        <ul className="space-y-4">
-          {results.map((v, i) => (
-            <li
-              key={i}
-              className="border p-4 rounded shadow bg-white hover:shadow-md transition"
-            >
-              <h3 className="font-semibold text-lg mb-2">
-                Chapter {v.chapter_number}, Verse {v.verse_number}
-              </h3>
+      {loading && (
+        <p>Loading search results...</p>
+      )}
 
-              {/* Sanskrit verse text */}
-              <p className="text-gray-800 mb-2">{v.text}</p>
+      {!loading && error && (
+        <p className="text-red-600">{error}</p>
+      )}
 
-              {/* Transliteration */}
-              <p className="italic text-gray-600 mb-2">
-                {v.transliteration}
-              </p>
+      {!loading && !error && results.length === 0 && (
+        <p>No verses found.</p>
+      )}
 
-              {/* English meaning */}
-              <p className="text-gray-700 mb-2">{v.meaning}</p>
+      {!loading && !error && results.length > 0 && (
+        <>
+          <SearchResultsList results={results} />
 
-              {/* Highlighted word meanings */}
-              <p className="text-sm text-gray-500">
-                <strong>Word Meanings:</strong>{" "}
-                {highlightMatches(v.word_meanings, decodedQuery)}
-              </p>
-
-              {/* Link to verse page */}
-              <Link
-                to={`/chapter/${v.chapter_number}/verse/${v.verse_number}`}
-                className="text-blue-500 hover:underline mt-2 inline-block"
-              >
-                View Verse →
-              </Link>
-            </li>
-          ))}
-        </ul>
+          <SearchPagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );
 }
 
 export default SearchResults;
-
-
-
-
-
-

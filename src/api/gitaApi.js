@@ -44,3 +44,32 @@ export async function getVerse(verseId, script = "devanagari") {
 
   return result.data;
 }
+
+export async function getSearchResults(query, page = 1, pageSize = 20) {
+  const response = await fetch(
+    `${API_BASE_URL}/api/search?q=${encodeURIComponent(query)}&page=${page}&pageSize=${pageSize}`
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch search results");
+  }
+
+  const result = await response.json();
+
+  return result.data;
+}
+
+export async function getAutocompleteSuggestions(query) {
+  const response = await fetch(
+    `${API_BASE_URL}/api/autocomplete?q=${encodeURIComponent(query)}`
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch autocomplete suggestions");
+  }
+
+  const result = await response.json();
+
+  return result.data.suggestions;
+}
+

@@ -59,7 +59,7 @@ export default function HomePage() {
           </a>
           <Link
           //SANITIZATION IS REQUIRED.
-            to={`${process.env.PUBLIC_URL}chapter/1`}
+            to="chapter/1"
             className="px-6 py-3 bg-white border border-orange-600 text-orange-600 rounded-2xl shadow hover:bg-orange-50 transition"
           >
             Read a Verse

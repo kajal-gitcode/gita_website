@@ -6,13 +6,13 @@ import { useAudio } from "../../context/AudioContext";
 export default function ReaderControls() {
   const {
     isPlaying,
-    pauseTrack,
-    resumeTrack,
-    previousTrack,
-    nextTrack,
+    pause,
+    resume,
+    previous,
+    next,
     currentTime,
     duration,
-    seekTo,
+    seek,
   } = useAudio();
 
   const formatTime = (seconds) => {
@@ -42,19 +42,19 @@ export default function ReaderControls() {
 
         <div className="flex justify-center gap-6 mb-4">
 
-          <button onClick={previousTrack}>
+          <button onClick={previous}>
             <SkipBack size={22} />
           </button>
 
           <button
-            onClick={isPlaying ? pauseTrack : resumeTrack}
+            onClick={isPlaying ? pause : resume}
           >
             {isPlaying
               ? <Pause size={22} />
               : <Play size={22} />}
           </button>
 
-          <button onClick={nextTrack}>
+          <button onClick={next}>
             <SkipForward size={22} />
           </button>
 
@@ -71,7 +71,7 @@ export default function ReaderControls() {
             min={0}
             max={duration || 0}
             onChange={(_, value) => {
-              if (!Array.isArray(value)) seekTo(value);
+              if (!Array.isArray(value)) seek(value);
             }}
           />
 

@@ -1,14 +1,16 @@
 import { Play, Pause} from "lucide-react";
 import { useAudio } from "../context/AudioContext";
 
-export default function AudioButton({ track }) {
+export default function AudioButton({
+  track,
+}) {
   const {
-  currentTrack,
-  isPlaying,
-  playTrack,
-  pauseTrack,
-  resumeTrack,
-} = useAudio();
+    currentTrack,
+    isPlaying,
+    playVerse,
+    pause,
+    resume,
+  } = useAudio();
 
 
 const isCurrentTrack =
@@ -16,17 +18,17 @@ const isCurrentTrack =
   currentTrack?.chapterId === track.chapterId;
 
   const handleClick = () => {
-  if (!isCurrentTrack) {
-    playTrack(track);
-    return;
-  }
+    if (!isCurrentTrack) {
+      playVerse(track);
+      return;
+    }
 
-  if (isPlaying) {
-    pauseTrack();
-  } else {
-    resumeTrack();
-  }
-};
+    if (isPlaying) {
+      pause();
+    } else {
+      resume();
+    }
+  };
   return (
     <button
   onClick={handleClick}

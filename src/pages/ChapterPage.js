@@ -4,10 +4,13 @@ import { useParams, useNavigate } from "react-router-dom";
 //import chapters from "../data/chapter.json";
 //import VersePlayer from "../components/VersePlayer";
 import AudioButton from "../components/AudioButton";
+import AddQueueButton from "../components/AddQueueButton";
 import { useEffect, useState } from "react";
-import { getChapter } from "../api/gitaApi";
-import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import { getChapter, getChapters } from "../api/gitaApi";
 import AllInclusiveIcon from "@mui/icons-material/AllInclusive";
+import ArrowBackIosNewIcon from "@mui/icons-material/ArrowBackIosNew";
+import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
+
 import { useAudio } from "../context/AudioContext";
 import { createTrackFromVerse } from "../utils/createTrack";
 
@@ -15,25 +18,36 @@ import { createTrackFromVerse } from "../utils/createTrack";
 
 
 // --- Reusable Verse Card Component ---
-function VerseCard({ verse, chapterId, getAudioPath, playMode }) {
+function VerseCard({
+  verse,
+  chapterId,
+  getAudioPath,
+}) {
   const navigate = useNavigate(); 
   const handleCardClick = () => {
-    if (playMode === "one") {
-      navigate(go(`/chapter/${chapterId}/verse/${verse.verseNumber}`));
-    }
+    navigate(
+      go(`/chapter/${chapterId}/verse/${verse.verseNumber}`)
+    );
   };
+
+  const track = createTrackFromVerse(verse);
 
   return (
     <div
       key={verse.verseId}
-      className={`bg-orange-50 border border-orange-100 shadow-md rounded-2xl p-4 sm:p-5 hover:shadow-lg hover:border-orange-300 transition cursor-pointer
-        ${playMode === "all" ? "opacity-95" : ""}
+      className={`relative bg-orange-50 border border-orange-100 shadow-md rounded-2xl p-4 sm:p-5 hover:shadow-lg hover:border-orange-300 transition cursor-pointer
       `}
       onClick={handleCardClick}
     >
-      <h3 className="text-base sm:text-lg text-orange-500 font-bold  mb-2">
-        Verse {verse.verseNumber}
-      </h3>
+      <h3 className="flex items-center gap-2 mb-2">
+  <span className="text-sm uppercase tracking-[0.2em] text-orange-600">
+    Verse
+  </span>
+
+  <span className="font-bold text-m text-orange-600 leading-none">
+    {verse.verseNumber}
+  </span>
+</h3>
 {/* 
       <h2 className="text-base sm:text-lg mb-1 text-gray-900">
         {verse.sanskrit_name}
@@ -43,19 +57,23 @@ function VerseCard({ verse, chapterId, getAudioPath, playMode }) {
         {verse.verseText}
       </p>
 
-      <p className="text-gray-800 italic text-l sm:text-sm mb-1">
+      <p className="text-gray-800 italic text-l sm:text-sm mb-1 max-w-[50rem]">
         {verse.romanText}
       </p>
 
-      {/* <p className="text-gray-700 text-l sm:text-sm mb-1 line-clamp-3">
-        {verse.meaning}
-      </p> */}
-
-      <div onClick={(e) => e.stopPropagation()}>
+      <div 
+        onClick={(e) => e.stopPropagation()} 
+        className="absolute bottom-4 right-4 flex gap-2"
+      >
         
         <AudioButton
-          track={createTrackFromVerse(verse)}
+          track={track}
         />
+
+        <AddQueueButton
+          track={track}
+        />
+
       </div>
     </div>
   );
@@ -66,20 +84,28 @@ export default function ChapterPage() {
   const { chapterId } = useParams();
   const navigate = useNavigate();
 
-  const { playPlaylist } = useAudio();
+  const { playChapter } = useAudio();
 
   const [chapterData, setChapterData] = useState(null);
+  const [chapters, setChapters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     async function loadChapter() {
       try {
-        const data = await getChapter(chapterId);
-        console.log("Chapter API data:", data);
-console.log("First verse:", data.verses[0]);
-console.log("First verse navigation:", data.verses[0]?.navigation);
-        setChapterData(data);
+        const [chapter, chapterList] = await Promise.all([
+          getChapter(chapterId),
+          getChapters(),
+        ]);
+
+        console.log("Chapter API data:", chapter);
+        console.log("First verse:", chapter.verses[0]);
+        console.log("First verse navigation:", chapter.verses[0]?.navigation);
+
+        setChapterData(chapter);
+        setChapters(chapterList);
+
       } catch (err) {
         setError(err.message);
       } finally {
@@ -98,10 +124,23 @@ console.log("First verse navigation:", data.verses[0]?.navigation);
 
   const chapter = chapterData;
 
+  const currentChapterNumber = Number(chapterId);
+
+  const previousChapter = chapters.find(
+    (c) => c.number === currentChapterNumber - 1
+  );
+
+  const nextChapter = chapters.find(
+    (c) => c.number === currentChapterNumber + 1
+  );
+
+  console.log("Current:", currentChapterNumber);
+  console.log("Previous:", previousChapter);
+  console.log("Next:", nextChapter);
+
   // const chapter = {
   //   name: `Chapter ${chapterId}`,
   // };
-  const [playMode, setPlayMode] = useState("one");
 
   //  Get correct audio path
   const getAudioPath = (chapter, verse) => {
@@ -122,7 +161,81 @@ console.log("First verse navigation:", data.verses[0]?.navigation);
  
  <div className="p-4 sm:p-6 max-w-6xl mx-auto ">
     {/* ====== HEADER of chapter page ====== */}
-    <div className="flex flex-col sm:flex-row items-center gap-3 mb-6">
+
+{/* ====== NEW DESKTOP HEADER ====== */}
+<div className="hidden sm:grid grid-cols-3 items-center mb-6">
+
+  {/* Previous */}
+  <div className="flex justify-start">
+    <button
+      disabled={parseInt(chapterId) === 1}
+      onClick={() =>
+        navigate(go(`/chapter/${parseInt(chapterId) - 1}`))
+      }
+      className="flex flex-col items-start text-left text-orange-700 hover:text-orange-900 transition disabled:opacity-40"
+    >
+      <div className="w-52">
+        <>
+          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.15em] text-gray-500">
+            {previousChapter && (
+              <>
+                <ArrowBackIosNewIcon sx={{ fontSize: 12 }} />
+                <span>Chapter {previousChapter.number}</span>
+              </>
+            )}
+          </div>
+
+          <div className="font-gita-title italic text-xl leading-tight text-orange-700">
+            {previousChapter?.name}
+          </div>
+        </>
+      </div>
+    </button>
+  </div>
+
+  {/* Center */}
+  <div className="flex flex-col items-center">
+    <span className="text-sm uppercase tracking-[0.2em] text-gray-500">
+      Chapter {chapterId}
+    </span>
+
+    <div className="w-28 h-px bg-orange-300 mt-1 mb-1 rounded-full"></div>
+
+    <h1 className="font-gita-title text-3xl font-light text-gray-800 mt-1 text-center">
+      {chapter?.name}
+    </h1>
+  </div>
+
+  {/* Next */}
+  <div className="flex justify-end">
+    <button
+      disabled={parseInt(chapterId) === 18}
+      onClick={() =>
+        navigate(go(`/chapter/${parseInt(chapterId) + 1}`))
+      }
+      className="flex flex-col items-end text-right text-orange-700 hover:text-orange-900 transition disabled:opacity-40"
+    >
+      
+        <div className="flex items-center justify-between gap-2 text-xs uppercase tracking-[0.15em] text-gray-500">
+          {nextChapter && (
+            <>
+              <span>Chapter {nextChapter.number}</span>
+              <ArrowForwardIosIcon sx={{ fontSize: 12 }} />
+            </>
+          )}
+        </div>
+
+        <div className="font-gita-title italic text-xl leading-tight text-orange-700 ">
+          {nextChapter?.name}
+        </div>
+      
+    </button>
+  </div>
+
+</div>
+
+
+    <div className="hidden">
     {/* --- Left: Chapter Number --- */}
      <div className="flex items-center justify-center">
        <div className="bg-orange-400 text-white rounded-full w-12 h-12 flex items-center justify-center font-bold text-lg">
@@ -215,48 +328,16 @@ console.log("First verse navigation:", data.verses[0]?.navigation);
       </svg>
      </button>
     </div>
-    {/*toggle */}
-  <div className="relative flex bg-orange-100 rounded-full w-28 h-10 items-center justify-between px-2 transition-all duration-300">
-   <div
-      className={`absolute top-1 left-1 h-[calc(100%-8px)] bottom-1 w-[50%] bg-orange-400 rounded-full transition-transform duration-300 ${
-        playMode === "one" ? "translate-x-0" : "translate-x-full"
-      }`}>
-   </div>
+    {/* Play All */}
     <button
-      onClick={() => setPlayMode("one")}
-      className="relative z-10 w-1/2 flex flex-col justify-center items-center">
-      <PlayArrowIcon
-        fontSize="small"
-        className={`transition-colors duration-300 ${
-          playMode === "one" ? "text-white" : "text-orange-600"
-        }`}/>
-      <span
-        className={`text-[9px] font-medium transition-colors duration-300 ${
-          playMode === "one" ? "text-white" : "text-orange-600"
-        }`} >
-        Manual
-      </span>
-      onClick={async () => {
-        await playPlaylist(
-          verses.map(createTrackFromVerse)
-        );
-        setPlayMode("all");
-      }}
-        setPlayMode("all");}}
-      className="relative z-10 w-1/2 flex flex-col justify-center items-center">
-      <AllInclusiveIcon
-        fontSize="small"
-        className={`transition-colors duration-300 ${
-          playMode === "all" ? "text-white" : "text-orange-600"
-        }`}/>
-      <span
-        className={`text-[9px] font-medium transition-colors duration-300 ${
-          playMode === "all" ? "text-white" : "text-orange-600"
-        }`}>
-        Auto
+      onClick={() => playChapter(Number(chapterId))}
+      className="flex items-center gap-2 rounded-full bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 transition"
+    >
+      <AllInclusiveIcon fontSize="small" />
+      <span className="text-sm font-medium">
+        Play All
       </span>
     </button>
-  </div>
 </div>
 </div>
 
@@ -268,65 +349,31 @@ console.log("First verse navigation:", data.verses[0]?.navigation);
 {/* <div className=" justify-between  px-2 py-2 items-center mt-2">
 <div className="hidden sm:flex relative  flex bg-orange-100 rounded-full w-36 h-14 items-center justify-between px-2 transition-all duration-300"> */}
 <div className="hidden sm:flex justify-end mb-2 px-4">
-  <div className="relative flex bg-orange-100 rounded-full w-40 h-11 items-center justify-between px-2 transition-all duration-300 shadow-md">
-   <div
-    className={`absolute top-1 left-1 h-[calc(100%-8px)] bottom-1 w-[50%] bg-orange-400 rounded-full transition-transform duration-300 ${
-      playMode === "one" ? "translate-x-0" : "translate-x-full"}`}>
-  </div>
   <button
-    onClick={() => setPlayMode("one")}
-    className="relative z-10 w-1/2 flex justify-center items-center">
-    <PlayArrowIcon
-      fontSize="medium"
-      className={`transition-colors duration-300 ${
-        playMode === "one" ? "text-white" : "text-orange-600"
-      }`}/>
-    <span
-      className={`text-[14px] font-medium transition-colors duration-300 ${
-        playMode === "one" ? "text-white" : "text-orange-600"
-      }`}>
-      Manual
+    onClick={() => playChapter(Number(chapterId))}
+    className="flex items-center gap-2 rounded-full bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 transition shadow-md"
+  >
+    <AllInclusiveIcon fontSize="small" />
+    <span className="text-sm font-medium">
+      Play All
     </span>
   </button>
-
-  <button
-    onClick={async () => {
-      await playPlaylist(
-        verses.map(createTrackFromVerse)
-      );
-      setPlayMode("all");
-    }}
-    className="relative z-10 w-1/2 flex justify-center items-center">
-    <AllInclusiveIcon
-      fontSize="medium"
-      className={`transition-colors duration-300 ${
-        playMode === "all" ? "text-white" : "text-orange-600"
-      }`}/>
-    <span
-      className={`text-[14px] font-medium transition-colors duration-300 ${
-        playMode === "all" ? "text-white" : "text-orange-600"
-      }`}>
-      Auto
-    </span>
-  </button>
- </div> 
 </div>
+ 
   
  {/* ====== VERSES DISPLAY ====== */}
 <div className="grid gap-2 sm:gap-2 grid-cols-1 sm:grid-cols-1 lg:grid-cols-1">
-  {verses.map((v) => (
+  {verses.map((v, index) => (
     <VerseCard
       key={v.verseId}
       verse={v}
       chapterId={chapterId}
       getAudioPath={getAudioPath}
-      playMode={playMode}
     />
   ))}
 </div>
 
 {/* ====== GO TO TOP BUTTON (MOBILE ONLY) ====== */}
-{playMode === "one" && (
 <button
   onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
   className=" fixed bottom-5 right-5 bg-gray-400 text-white p-3 rounded-full shadow-lg hover:bg-gray-600 transition-all"
@@ -342,7 +389,6 @@ console.log("First verse navigation:", data.verses[0]?.navigation);
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
   </svg>
 </button>
-)}
 </div>
   )}
 
